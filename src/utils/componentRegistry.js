@@ -156,6 +156,9 @@ export const componentMap = {
   ProductDefView: defineAsyncComponent(function () {
     return import('@/views/Modeling/ProductDefView.vue')
   }),
+  MaterialClassDefView: defineAsyncComponent(function () {
+    return import('@/views/Modeling/MaterialClassDefView.vue')
+  }),
   SubTransferRuleView: defineAsyncComponent(function () {
     return import('@/views/Modeling/SubTransferRuleView.vue')
   }),

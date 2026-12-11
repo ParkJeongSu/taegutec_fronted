@@ -122,6 +122,7 @@ export const useMenuStore = defineStore('menu', function () {
       ROUTE_LINK: 'RouteLinkView',
       ALT_ZONE: 'AltZoneView',
       ALARM_DEF: 'AlarmDefView',
+      EQUIPMENT_DEF: 'EquipmentDefView',
       SUB_TRANSFER_RULE: 'SubTransferRuleView',
       USER_MGMT: 'UserMgmtView',
       DEPT_MGMT: 'DeptMgmtView',

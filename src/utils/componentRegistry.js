@@ -141,6 +141,9 @@ export const componentMap = {
   AlarmDefView: defineAsyncComponent(function () {
     return import('@/views/Modeling/AlarmDefView.vue')
   }),
+  EquipmentDefView: defineAsyncComponent(function () {
+    return import('@/views/Modeling/EquipmentDefView.vue')
+  }),
   SubTransferRuleView: defineAsyncComponent(function () {
     return import('@/views/Modeling/SubTransferRuleView.vue')
   }),

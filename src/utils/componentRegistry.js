@@ -162,6 +162,9 @@ export const componentMap = {
   MaterialDefView: defineAsyncComponent(function () {
     return import('@/views/Modeling/MaterialDefView.vue')
   }),
+  ZoneMappingView: defineAsyncComponent(function () {
+    return import('@/views/Modeling/ZoneMappingView.vue')
+  }),
   SubTransferRuleView: defineAsyncComponent(function () {
     return import('@/views/Modeling/SubTransferRuleView.vue')
   }),

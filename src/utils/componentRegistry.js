@@ -153,6 +153,9 @@ export const componentMap = {
   CarrierDefView: defineAsyncComponent(function () {
     return import('@/views/Modeling/CarrierDefView.vue')
   }),
+  ProductDefView: defineAsyncComponent(function () {
+    return import('@/views/Modeling/ProductDefView.vue')
+  }),
   SubTransferRuleView: defineAsyncComponent(function () {
     return import('@/views/Modeling/SubTransferRuleView.vue')
   }),

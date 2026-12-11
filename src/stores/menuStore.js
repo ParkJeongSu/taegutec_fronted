@@ -128,6 +128,7 @@ export const useMenuStore = defineStore('menu', function () {
       CARRIER_DEF: 'CarrierDefView',
       PRODUCT_DEF: 'ProductDefView',
       MATERIAL_CLASS_DEF: 'MaterialClassDefView',
+      MATERIAL_DEF: 'MaterialDefView',
       SUB_TRANSFER_RULE: 'SubTransferRuleView',
       USER_MGMT: 'UserMgmtView',
       DEPT_MGMT: 'DeptMgmtView',

@@ -821,78 +821,39 @@ export const STOCK_TAKING_CARRIERS_MOCK = [
 // =========================================================================
 
 /**
- * 1. 입고 오더 목록 조회
+ * 1. 입고 오더 목록 조회 (ProductionOrderController 실연동)
  */
 export async function fetchInboundOrdersApi(params) {
-  try {
-    const res = await api.get('/warehouse/inbound-orders', { params: params })
-    if (res && (res.data || res.content || Array.isArray(res))) {
-      return res
-    }
-  } catch (err) {
-    console.debug('fetchInboundOrdersApi fallback to mock:', err)
+  const queryParams = {
+    productionOrderType: 'MATERIAL_INBOUND',
+    productionOrderState: 'RELEASED',
+    page: params && params.page != null ? params.page : 0,
+    size: params && params.size != null ? params.size : 100,
   }
 
-  let filtered = INBOUND_ORDERS_MOCK.slice()
   if (params) {
-    if (params.searchKeyword) {
-      const kw = String(params.searchKeyword).toLowerCase().trim()
-      const temp = []
-      for (let i = 0; i < filtered.length; i++) {
-        const item = filtered[i]
-        if (
-          item.orderId.toLowerCase().indexOf(kw) !== -1 ||
-          item.itemCode.toLowerCase().indexOf(kw) !== -1 ||
-          item.itemName.toLowerCase().indexOf(kw) !== -1 ||
-          item.rawLotId.toLowerCase().indexOf(kw) !== -1
-        ) {
-          temp.push(item)
-        }
-      }
-      filtered = temp
+    if (params.orderId && String(params.orderId).trim() !== '') {
+      queryParams.orderId = String(params.orderId).trim()
     }
-    if (params.status && params.status !== 'ALL') {
-      const temp = []
-      for (let i = 0; i < filtered.length; i++) {
-        if (filtered[i].status === params.status) {
-          temp.push(filtered[i])
-        }
-      }
-      filtered = temp
+    if (params.lotName && String(params.lotName).trim() !== '') {
+      queryParams.lotName = String(params.lotName).trim()
+    }
+    if (params.itemName && String(params.itemName).trim() !== '') {
+      queryParams.itemName = String(params.itemName).trim()
+    }
+    if (params.sort) {
+      queryParams.sort = params.sort
     }
   }
 
-  return {
-    content: filtered,
-    totalElements: filtered.length,
-  }
+  return api.get('/v1/mng/production-order', { params: queryParams })
 }
 
 /**
- * 2. 원자재 FIBC Bag 입고 처리 및 WCS 입고 명령 전송
+ * 2. 원자재 FIBC Bag 입고 처리 및 WCS 입고 명령 전송 (Pallet-Bag 바인딩 및 반송 지시)
  */
 export async function registerInboundBagApi(payload) {
-  try {
-    const res = await api.post('/warehouse/inbound-bag', payload)
-    return res
-  } catch (err) {
-    console.debug('registerInboundBagApi mock execution:', err)
-    await new Promise(function (resolve) {
-      setTimeout(resolve, 400)
-    })
-    return {
-      success: true,
-      message: 'WCS 입고 적재 지시가 성공적으로 전송되었습니다.',
-      data: {
-        inboundNo: 'INB-BAG-' + Date.now(),
-        orderId: payload ? payload.orderId : null,
-        fibcBagId: payload ? payload.fibcBagId : null,
-        palletId: payload ? payload.palletId : null,
-        actualWeight: payload ? payload.actualWeight : 0,
-        registeredAt: new Date().toISOString(),
-      },
-    }
-  }
+  return api.post('/v1/mng/raw-material-receive/bind-pallet-bag-transfer', payload)
 }
 
 /**

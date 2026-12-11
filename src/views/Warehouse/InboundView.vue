@@ -44,7 +44,7 @@
 
     <!-- 2단 분할 레이아웃 -->
     <v-row class="split-view-row" density="comfortable">
-      <!-- ================= [좌측 패널] ERP 입고 오더 카드 리스트 (너비 약 35%) ================= -->
+      <!-- ================= [좌측 패널] ERP 입고 오더 카드 리스트 ================= -->
       <v-col cols="12" md="4" class="d-flex flex-column">
         <v-card
           class="elevation-1 rounded-lg pa-4 fill-height d-flex flex-column inbound-order-panel"
@@ -56,20 +56,76 @@
                 <span class="text-subtitle-2 font-weight-bold">ERP 입고 오더 목록</span>
               </div>
               <v-chip size="x-small" color="primary" variant="tonal" class="font-weight-bold">
-                총 {{ filteredOrders.length }}건
               </v-chip>
             </div>
 
-            <!-- 오더 검색 필드 -->
-            <v-text-field
-              v-model="orderSearchKeyword"
-              placeholder="오더번호 / 품목명 / LOT 검색"
-              variant="outlined"
-              density="compact"
-              hide-details
-              prepend-inner-icon="$magnify"
-              class="mb-2"
-            ></v-text-field>
+            <!-- 세분화된 검색 필터 (ProductionOrderSearchCondition) -->
+            <v-row density="compact" class="mb-2">
+              <v-col cols="12" sm="4">
+                <v-text-field
+                  v-model="searchCondition.orderId"
+                  label="오더 ID"
+                  placeholder="오더 ID"
+                  variant="outlined"
+                  density="compact"
+                  hide-details
+                  clearable
+                  prepend-inner-icon="$magnify"
+                  v-on:keyup.enter="onSearchOrders"
+                  v-on:click:prepend-inner="onSearchOrders"
+                ></v-text-field>
+              </v-col>
+              <v-col cols="12" sm="4">
+                <v-text-field
+                  v-model="searchCondition.lotName"
+                  label="LOT 번호"
+                  placeholder="LOT 번호"
+                  variant="outlined"
+                  density="compact"
+                  hide-details
+                  clearable
+                  prepend-inner-icon="$magnify"
+                  v-on:keyup.enter="onSearchOrders"
+                  v-on:click:prepend-inner="onSearchOrders"
+                ></v-text-field>
+              </v-col>
+              <v-col cols="12" sm="4">
+                <v-text-field
+                  v-model="searchCondition.itemName"
+                  label="품목 코드"
+                  placeholder="품목 코드"
+                  variant="outlined"
+                  density="compact"
+                  hide-details
+                  clearable
+                  prepend-inner-icon="$magnify"
+                  v-on:keyup.enter="onSearchOrders"
+                  v-on:click:prepend-inner="onSearchOrders"
+                ></v-text-field>
+              </v-col>
+            </v-row>
+
+            <div class="d-flex align-center justify-end mb-2 header-action-gap">
+              <v-btn
+                color="primary"
+                variant="flat"
+                size="small"
+                prepend-icon="$magnify"
+                class="font-weight-medium"
+                :loading="isOrdersLoading"
+                v-on:click="onSearchOrders"
+              >
+                {{ $t('common.search') }}
+              </v-btn>
+              <v-btn
+                variant="outlined"
+                size="small"
+                class="font-weight-medium"
+                v-on:click="onResetSearch"
+              >
+                {{ $t('common.reset') }}
+              </v-btn>
+            </div>
 
             <!-- 상태 필터 칩 토글 -->
             <v-btn-toggle
@@ -107,10 +163,11 @@
             <div v-else class="order-card-list">
               <div
                 v-for="order in filteredOrders"
-                :key="order.orderId"
+                :key="String(order.id)"
                 class="inbound-order-card pa-3 mb-2 rounded-lg cursor-pointer"
                 :class="{
-                  'active-order-card': selectedOrder && selectedOrder.orderId === order.orderId,
+                  'active-order-card':
+                    selectedOrder && String(selectedOrder.id) === String(order.id),
                 }"
                 v-on:click="onSelectOrder(order)"
               >
@@ -121,25 +178,26 @@
                   </span>
                   <v-chip
                     size="x-small"
-                    :color="order.status === 'READY' ? 'primary' : 'warning'"
+                    :color="getOrderStatus(order) === 'READY' ? 'primary' : 'warning'"
                     variant="flat"
                     class="font-weight-bold"
                   >
-                    {{ order.status === 'READY' ? '대기' : '진행 중' }}
+                    {{ getOrderStatus(order) === 'READY' ? '대기' : '진행 중' }}
                   </v-chip>
                 </div>
 
                 <!-- 카드 중단: 품목 정보 및 원자재 LOT -->
                 <div class="text-caption font-weight-bold text-high-emphasis text-truncate mb-1">
-                  [{{ order.itemCode }}] {{ order.itemName }}
+                  [{{ order.itemName }}] {{ getOrderProductName(order) }}
                 </div>
                 <div class="text-caption text-medium-emphasis mb-2">
-                  원자재 LOT: <strong class="text-high-emphasis">{{ order.rawLotId }}</strong>
+                  원자재 LOT:
+                  <strong class="text-high-emphasis">{{ getOrderLotName(order) }}</strong>
                 </div>
 
-                <!-- 카드 하단: 입고 진행률 및 수량/중량 -->
+                <!-- 카드 하단: 입고 진행률 및 계획/진행/잔여 수량 -->
                 <v-progress-linear
-                  :model-value="(order.processedBagCount / order.totalBagCount) * 100"
+                  :model-value="getProgressPercent(order)"
                   color="primary"
                   height="6"
                   rounded
@@ -150,20 +208,46 @@
                   class="d-flex align-center justify-space-between text-caption text-medium-emphasis"
                 >
                   <span>
-                    실적: <strong class="text-primary">{{ order.processedBagCount }}</strong> /
-                    {{ order.totalBagCount }} Bags
+                    진행: <strong class="text-primary">{{ getReleasedQuantity(order) }}</strong> /
+                    계획: {{ getPlanQuantity(order) }}
                   </span>
                   <span class="font-weight-bold text-high-emphasis">
-                    {{ order.totalPlannedWeight.toFixed(1) }} t
+                    잔여: {{ getRemainingQuantity(order) }}
                   </span>
                 </div>
               </div>
             </div>
           </div>
+
+          <!-- 좌측 패널 하단 서버 사이드 페이지네이션 -->
+          <v-divider class="my-2"></v-divider>
+          <div class="d-flex flex-wrap align-center justify-space-between pagination-footer">
+            <div class="d-flex align-center">
+              <span class="text-caption text-medium-emphasis mr-2">페이지당</span>
+              <v-select
+                v-model="pageSize"
+                :items="pageSizeOptions"
+                variant="outlined"
+                density="compact"
+                hide-details
+                class="page-size-select"
+                v-on:update:model-value="onPageSizeChange"
+              ></v-select>
+            </div>
+            <v-pagination
+              v-model="currentPage"
+              :length="Math.max(1, totalPages)"
+              :total-visible="5"
+              density="compact"
+              size="small"
+              :disabled="isOrdersLoading || totalPages <= 1"
+              v-on:update:model-value="onPageChange"
+            ></v-pagination>
+          </div>
         </v-card>
       </v-col>
 
-      <!-- ================= [우측 패널] 현장 실측 및 입고 등록 폼 (너비 약 65%) ================= -->
+      <!-- ================= [우측 패널] 현장 실측 및 입고 등록 폼 ================= -->
       <v-col cols="12" md="8" class="d-flex flex-column">
         <!-- 상단 선택 오더 요약 바 -->
         <v-card class="elevation-1 rounded-lg pa-4 mb-3 order-summary-banner bg-surface">
@@ -181,32 +265,33 @@
               </v-avatar>
               <div>
                 <div class="d-flex align-center flex-wrap">
-                  <span class="text-subtitle-1 font-weight-bold text-high-emphasis mr-2">{{
-                    selectedOrder.itemName
-                  }}</span>
+                  <span class="text-subtitle-1 font-weight-bold text-high-emphasis mr-2">
+                    [{{ selectedOrder.itemName }}] {{ getOrderProductName(selectedOrder) }}
+                  </span>
                   <v-chip size="small" color="primary" variant="flat" class="font-weight-bold mr-2">
                     {{ selectedOrder.orderId }}
                   </v-chip>
                   <v-chip size="small" color="secondary" variant="tonal" class="font-weight-medium">
-                    LOT: {{ selectedOrder.rawLotId }}
+                    LOT: {{ getOrderLotName(selectedOrder) }}
                   </v-chip>
                 </div>
                 <div class="text-caption text-medium-emphasis mt-1">
-                  공급처: {{ selectedOrder.supplier }} | 대상 보관 존:
-                  {{ selectedOrder.targetZone }}
+                  라인 번호: {{ selectedOrder.orderLineNumber || '-' }} | 설비:
+                  {{ selectedOrder.equipmentName || '-' }} | 납기일:
+                  {{ selectedOrder.dueDate ? formatDateTime(selectedOrder.dueDate) : '-' }}
                 </div>
               </div>
             </div>
 
-            <div class="d-flex align-center mt-2 mt-sm-0">
+            <div class="d-flex align-center mt-2 mt-sm-0 header-action-gap">
               <div class="text-end mr-3">
-                <div class="text-caption text-medium-emphasis">Bag당 기준 중량</div>
+                <div class="text-caption text-medium-emphasis">계획 / 진행 수량</div>
                 <div class="text-subtitle-2 font-weight-bold text-primary">
-                  {{ selectedOrder.bagPlannedWeight.toFixed(3) }} t / Bag
+                  {{ getPlanQuantity(selectedOrder) }} / {{ getReleasedQuantity(selectedOrder) }}
                 </div>
               </div>
               <v-chip size="small" color="primary" variant="outlined" class="font-weight-bold">
-                잔여 {{ selectedOrder.totalBagCount - selectedOrder.processedBagCount }} Bags
+                잔여 {{ getRemainingQuantity(selectedOrder) }}
               </v-chip>
             </div>
           </div>
@@ -225,13 +310,13 @@
                 >
               </div>
               <v-chip
-                v-if="selectedOrder && weightDeviation !== null"
+                v-if="selectedOrder"
                 size="small"
-                :color="isDeviationNormal ? 'success' : 'warning'"
-                variant="flat"
+                color="primary"
+                variant="tonal"
                 class="font-weight-bold"
               >
-                중량 편차: {{ weightDeviationText }}
+                잔여 수량: {{ getRemainingQuantity(selectedOrder) }}
               </v-chip>
             </div>
           </div>
@@ -263,8 +348,9 @@
                   <span class="text-caption text-medium-emphasis">바코드 스캔 대응</span>
                 </div>
                 <v-text-field
+                  ref="palletInputRef"
                   v-model="formData.palletId"
-                  placeholder="예: PLT-20261006-001"
+                  placeholder="바코드 스캔 또는 Pallet ID 입력"
                   variant="outlined"
                   density="compact"
                   prepend-inner-icon="$cubeOutline"
@@ -285,7 +371,7 @@
                 <v-text-field
                   ref="fibcBagInputRef"
                   v-model="formData.fibcBagId"
-                  placeholder="예: BAG-WP-9921"
+                  placeholder="바코드 스캔 또는 Bag ID 입력"
                   variant="outlined"
                   density="compact"
                   prepend-inner-icon="$tagOutline"
@@ -310,18 +396,21 @@
                 ></v-text-field>
               </v-col>
 
-              <!-- 5. ERP 계획 중량 (Readonly) -->
+              <!-- 5. 오더 잔여 / 계획 수량 안내 (Readonly) -->
               <v-col cols="12" sm="6">
                 <div class="text-caption font-weight-bold mb-1 text-medium-emphasis">
-                  ERP 기준 계획 중량 (t)
+                  오더 잔여 / 계획 수량
                 </div>
                 <v-text-field
-                  :model-value="selectedOrder ? selectedOrder.bagPlannedWeight.toFixed(3) : '0.000'"
+                  :model-value="
+                    selectedOrder
+                      ? getRemainingQuantity(selectedOrder) + ' / ' + getPlanQuantity(selectedOrder)
+                      : '0 / 0'
+                  "
                   readonly
                   disabled
                   variant="outlined"
                   density="compact"
-                  suffix="Ton"
                   hide-details="auto"
                   class="bg-grey-lighten-4"
                 ></v-text-field>
@@ -331,15 +420,8 @@
               <v-col cols="12" sm="6">
                 <div class="d-flex align-center justify-space-between mb-1">
                   <span class="text-caption font-weight-bold text-primary"
-                    >현장 실측 중량 (t) *</span
+                    >현장 실측 중량 (kg) *</span
                   >
-                  <span
-                    v-if="weightDeviation !== null"
-                    class="text-caption"
-                    :class="isDeviationNormal ? 'text-success' : 'text-warning'"
-                  >
-                    오차: {{ weightDeviation > 0 ? '+' : '' }}{{ weightDeviation.toFixed(3) }} t
-                  </span>
                 </div>
                 <v-text-field
                   ref="actualWeightInputRef"
@@ -350,7 +432,7 @@
                   placeholder="0.000"
                   variant="outlined"
                   density="compact"
-                  suffix="Ton"
+                  suffix="kg"
                   hide-details="auto"
                   :disabled="!selectedOrder"
                 ></v-text-field>
@@ -377,17 +459,7 @@
 
           <!-- 하단 제어 액션 바 -->
           <v-divider class="my-3"></v-divider>
-          <div class="d-flex align-center justify-space-between">
-            <v-btn
-              variant="outlined"
-              color="secondary"
-              size="large"
-              :disabled="!selectedOrder || isRegistering"
-              v-on:click="onResetForm"
-            >
-              입고 취소 / 초기화
-            </v-btn>
-
+          <div class="d-flex align-center justify-end">
             <v-btn
               color="primary"
               size="large"
@@ -434,16 +506,30 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useApi } from '@/composables/useApi'
+import { useAuthStore } from '@/stores/auth'
 import { fetchInboundOrdersApi, registerInboundBagApi } from '@/api/warehouse'
+import { formatDateTime } from '@/utils/dateUtils'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 
 // ==========================================
 // 1. 상태 정의
 // ==========================================
+const authStore = useAuthStore()
 const inboundOrderList = ref([])
 const selectedOrder = ref(null)
-const orderSearchKeyword = ref('')
 const statusFilter = ref('ALL')
+
+const currentPage = ref(1)
+const pageSize = ref(20)
+const totalElements = ref(0)
+const totalPages = ref(0)
+const pageSizeOptions = [10, 20, 50, 100]
+
+const searchCondition = reactive({
+  orderId: '',
+  lotName: '',
+  itemName: '',
+})
 
 const portOptions = ['IN_PORT_01', 'IN_PORT_02', 'DOCK_A', 'DOCK_B', 'MANUAL_IN_01']
 
@@ -460,6 +546,7 @@ const confirmDialog = ref(false)
 const confirmMessage = ref('')
 const snackbar = reactive({ show: false, message: '', color: 'success' })
 
+const palletInputRef = ref(null)
 const fibcBagInputRef = ref(null)
 const actualWeightInputRef = ref(null)
 
@@ -467,31 +554,79 @@ const { loading: isOrdersLoading, execute: executeFetchOrders } = useApi(fetchIn
 const { loading: isRegistering, execute: executeRegisterInbound } = useApi(registerInboundBagApi)
 
 // ==========================================
-// 2. 계산된 속성 (Computeds)
+// 2. 도메인 매핑 헬퍼 함수
+// ==========================================
+function getPlanQuantity(order) {
+  return Number(order && order.planQuantity ? order.planQuantity : 0)
+}
+
+function getReleasedQuantity(order) {
+  return Number(order && order.releasedQuantity ? order.releasedQuantity : 0)
+}
+
+function getRemainingQuantity(order) {
+  return Math.max(0, getPlanQuantity(order) - getReleasedQuantity(order))
+}
+
+function getProgressPercent(order) {
+  const plan = getPlanQuantity(order)
+  if (plan <= 0) {
+    return 0
+  }
+  return Math.min(100, (getReleasedQuantity(order) / plan) * 100)
+}
+
+function getOrderStatus(order) {
+  return getReleasedQuantity(order) > 0 ? 'IN_PROGRESS' : 'READY'
+}
+
+function getOrderProductName(order) {
+  if (!order) {
+    return '-'
+  }
+  const parts = []
+  if (order.productDescription1 && String(order.productDescription1).trim() !== '') {
+    parts.push(String(order.productDescription1).trim())
+  }
+  if (order.productDescription2 && String(order.productDescription2).trim() !== '') {
+    parts.push(String(order.productDescription2).trim())
+  }
+  if (parts.length > 0) {
+    return parts.join(' ')
+  }
+  return order.description || '-'
+}
+
+function getOrderLotName(order) {
+  if (!order) {
+    return '-'
+  }
+  return order.lotName || order.materialLotName || '-'
+}
+
+function getCurrentWorkerName() {
+  const user = authStore.currentUser
+  if (user && user.userId) {
+    return String(user.userId)
+  }
+  if (user && user.id) {
+    return String(user.id)
+  }
+  return 'OP_WH_INBOUND_01'
+}
+
+// ==========================================
+// 3. 계산된 속성 (Computeds)
 // ==========================================
 const filteredOrders = computed(function () {
-  const kw = orderSearchKeyword.value.trim().toLowerCase()
   const st = statusFilter.value
   const result = []
 
   for (let i = 0; i < inboundOrderList.value.length; i++) {
     const o = inboundOrderList.value[i]
-
-    if (st !== 'ALL' && o.status !== st) {
+    if (st !== 'ALL' && getOrderStatus(o) !== st) {
       continue
     }
-
-    if (kw) {
-      const matchId = o.orderId.toLowerCase().indexOf(kw) !== -1
-      const matchCode = o.itemCode.toLowerCase().indexOf(kw) !== -1
-      const matchName = o.itemName.toLowerCase().indexOf(kw) !== -1
-      const matchLot = o.rawLotId.toLowerCase().indexOf(kw) !== -1
-
-      if (!matchId && !matchCode && !matchName && !matchLot) {
-        continue
-      }
-    }
-
     result.push(o)
   }
 
@@ -501,7 +636,7 @@ const filteredOrders = computed(function () {
 const readyOrdersCount = computed(function () {
   let count = 0
   for (let i = 0; i < inboundOrderList.value.length; i++) {
-    if (inboundOrderList.value[i].status === 'READY') {
+    if (getOrderStatus(inboundOrderList.value[i]) === 'READY') {
       count = count + 1
     }
   }
@@ -511,33 +646,11 @@ const readyOrdersCount = computed(function () {
 const inProgressOrdersCount = computed(function () {
   let count = 0
   for (let i = 0; i < inboundOrderList.value.length; i++) {
-    if (inboundOrderList.value[i].status === 'IN_PROGRESS') {
+    if (getOrderStatus(inboundOrderList.value[i]) === 'IN_PROGRESS') {
       count = count + 1
     }
   }
   return count
-})
-
-const weightDeviation = computed(function () {
-  if (!selectedOrder.value || !formData.actualWeight) {
-    return null
-  }
-  const planned = selectedOrder.value.bagPlannedWeight
-  const actual = Number(formData.actualWeight)
-  return actual - planned
-})
-
-const isDeviationNormal = computed(function () {
-  if (weightDeviation.value === null) return true
-  return Math.abs(weightDeviation.value) <= 0.01
-})
-
-const weightDeviationText = computed(function () {
-  if (weightDeviation.value === null) return ''
-  const diff = weightDeviation.value
-  const sign = diff >= 0 ? '+' : ''
-  const pct = (diff / selectedOrder.value.bagPlannedWeight) * 100
-  return sign + diff.toFixed(3) + ' t (' + sign + pct.toFixed(2) + '%)'
 })
 
 const canSubmitInbound = computed(function () {
@@ -552,7 +665,7 @@ const canSubmitInbound = computed(function () {
 })
 
 // ==========================================
-// 3. 헬퍼 및 핸들러 함수
+// 4. 헬퍼 및 핸들러 함수
 // ==========================================
 function showNotification(msg, color) {
   snackbar.message = msg
@@ -560,25 +673,28 @@ function showNotification(msg, color) {
   snackbar.show = true
 }
 
-function generateNextBagIdentifiers(order) {
-  const nextSeq = (order ? order.processedBagCount : 0) + 1
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-  formData.palletId = 'PLT-' + dateStr + '-' + String(nextSeq).padStart(3, '0')
-  formData.fibcBagId =
-    'BAG-' +
-    (order ? order.itemCode.split('-')[1] || 'WP' : 'WP') +
-    '-' +
-    (Math.floor(Math.random() * 8000) + 1000)
-  formData.rawLotId = order ? order.rawLotId : ''
-  formData.inboundPort = order ? order.defaultPort || 'IN_PORT_01' : 'IN_PORT_01'
-  // 실측 중량 기본값 (계획 중량 + 약간의 오차)
-  const baseWeight = order ? order.bagPlannedWeight : 1.0
-  formData.actualWeight = Number((baseWeight + (Math.random() * 0.006 - 0.002)).toFixed(3))
+function resetScanFields(order) {
+  formData.palletId = ''
+  formData.fibcBagId = ''
+  formData.rawLotId = order ? order.lotName || order.materialLotName || '' : ''
+  formData.actualWeight =
+    order && order.defaultReceiveQuantity !== null && order.defaultReceiveQuantity !== undefined
+      ? Number(order.defaultReceiveQuantity)
+      : 0
+}
+
+function focusPalletInput() {
+  nextTick(function () {
+    if (palletInputRef.value) {
+      palletInputRef.value.focus()
+    }
+  })
 }
 
 function onSelectOrder(order) {
   selectedOrder.value = order
-  generateNextBagIdentifiers(order)
+  resetScanFields(order)
+  focusPalletInput()
 }
 
 function focusNextField(fieldName) {
@@ -593,32 +709,119 @@ function focusNextField(fieldName) {
   }
 }
 
-function onResetForm() {
-  if (selectedOrder.value) {
-    generateNextBagIdentifiers(selectedOrder.value)
-  } else {
-    formData.palletId = ''
-    formData.fibcBagId = ''
-    formData.rawLotId = ''
-    formData.actualWeight = 0
+function getSearchParams() {
+  const params = {
+    page: Math.max(0, currentPage.value - 1),
+    size: pageSize.value,
   }
+  if (searchCondition.orderId && searchCondition.orderId.trim() !== '') {
+    params.orderId = searchCondition.orderId.trim()
+  }
+  if (searchCondition.lotName && searchCondition.lotName.trim() !== '') {
+    params.lotName = searchCondition.lotName.trim()
+  }
+  if (searchCondition.itemName && searchCondition.itemName.trim() !== '') {
+    params.itemName = searchCondition.itemName.trim()
+  }
+  return params
 }
 
 async function loadInboundOrders() {
   try {
-    const res = await executeFetchOrders()
-    if (res && res.content && Array.isArray(res.content)) {
-      inboundOrderList.value = res.content
+    const prevSelectedId =
+      selectedOrder.value && selectedOrder.value.id != null ? String(selectedOrder.value.id) : null
+
+    const res = await executeFetchOrders(getSearchParams())
+    let rawList = []
+    let pageInfo = null
+
+    if (res && res.data && Array.isArray(res.data.content)) {
+      rawList = res.data.content
+      pageInfo = res.data.page || res.data
+    } else if (res && Array.isArray(res.content)) {
+      rawList = res.content
+      pageInfo = res.page || res
     } else if (Array.isArray(res)) {
-      inboundOrderList.value = res
+      rawList = res
     }
 
-    if (inboundOrderList.value.length > 0 && !selectedOrder.value) {
+    if (pageInfo) {
+      const parsedTotal = Number(pageInfo.totalElements)
+      const parsedPages = Number(pageInfo.totalPages)
+      const parsedNumber = Number(pageInfo.number)
+
+      totalElements.value = !isNaN(parsedTotal) ? parsedTotal : rawList.length
+      totalPages.value = !isNaN(parsedPages)
+        ? parsedPages
+        : Math.max(1, Math.ceil(totalElements.value / pageSize.value))
+      if (!isNaN(parsedNumber)) {
+        currentPage.value = parsedNumber + 1
+      }
+    } else {
+      totalElements.value = rawList.length
+      totalPages.value = rawList.length > 0 ? 1 : 0
+    }
+
+    const normalized = []
+    for (let i = 0; i < rawList.length; i++) {
+      const item = rawList[i]
+      if (item) {
+        normalized.push({
+          ...item,
+          id: item.id !== null && item.id !== undefined ? String(item.id) : '',
+        })
+      }
+    }
+    inboundOrderList.value = normalized
+
+    if (prevSelectedId) {
+      let matched = null
+      for (let i = 0; i < inboundOrderList.value.length; i++) {
+        if (String(inboundOrderList.value[i].id) === prevSelectedId) {
+          matched = inboundOrderList.value[i]
+          break
+        }
+      }
+      if (matched) {
+        selectedOrder.value = matched
+      } else if (inboundOrderList.value.length > 0) {
+        onSelectOrder(inboundOrderList.value[0])
+      } else {
+        selectedOrder.value = null
+      }
+    } else if (inboundOrderList.value.length > 0) {
       onSelectOrder(inboundOrderList.value[0])
+    } else {
+      selectedOrder.value = null
     }
   } catch (err) {
     console.error('Failed to fetch inbound orders:', err)
+    showNotification('입고 오더 목록을 조회하는 중 오류가 발생했습니다.', 'error')
   }
+}
+
+function onSearchOrders() {
+  currentPage.value = 1
+  loadInboundOrders()
+}
+
+function onResetSearch() {
+  searchCondition.orderId = ''
+  searchCondition.lotName = ''
+  searchCondition.itemName = ''
+  statusFilter.value = 'ALL'
+  currentPage.value = 1
+  loadInboundOrders()
+}
+
+function onPageChange(newPage) {
+  currentPage.value = newPage
+  loadInboundOrders()
+}
+
+function onPageSizeChange() {
+  currentPage.value = 1
+  loadInboundOrders()
 }
 
 function onRefreshAll() {
@@ -630,13 +833,16 @@ function onOpenInboundConfirm() {
 
   const o = selectedOrder.value
   const f = formData
+  const productLabel = getOrderProductName(o)
 
   confirmMessage.value =
     '[' +
     o.orderId +
     ' - ' +
     o.itemName +
-    '] 원자재 입고를 진행하시겠습니까?\n\n' +
+    ' (' +
+    productLabel +
+    ')] 원자재 입고를 진행하시겠습니까?\n\n' +
     '• 투입 포트: ' +
     f.inboundPort +
     '\n• Pallet ID: ' +
@@ -645,9 +851,7 @@ function onOpenInboundConfirm() {
     f.fibcBagId +
     '\n• 실측 중량: ' +
     f.actualWeight +
-    ' t (' +
-    weightDeviationText.value +
-    ')'
+    ' kg'
 
   confirmDialog.value = true
 }
@@ -655,35 +859,34 @@ function onOpenInboundConfirm() {
 async function onConfirmInbound() {
   try {
     const payload = {
+      id: String(selectedOrder.value.id),
       orderId: selectedOrder.value.orderId,
-      itemCode: selectedOrder.value.itemCode,
-      rawLotId: formData.rawLotId,
-      inboundPort: formData.inboundPort,
-      palletId: formData.palletId,
-      fibcBagId: formData.fibcBagId,
-      actualWeight: formData.actualWeight,
-      inspectionMemo: formData.inspectionMemo,
-      workerName: 'OP_WH_INBOUND_01',
+      bagId: formData.fibcBagId.trim(),
+      lotName: formData.rawLotId.trim(),
+      itemName: selectedOrder.value.itemName,
+      carrierName: formData.palletId.trim(),
+      quantity: Number(formData.actualWeight),
+      eventUser: getCurrentWorkerName(),
+      eventComment: formData.inspectionMemo ? formData.inspectionMemo.trim() : '',
     }
 
     await executeRegisterInbound(payload)
-
-    // 입고 실적 카운트 증가 및 상태 갱신
-    if (selectedOrder.value) {
-      selectedOrder.value.processedBagCount = selectedOrder.value.processedBagCount + 1
-      selectedOrder.value.status = 'IN_PROGRESS'
-    }
 
     showNotification(
       '[' + formData.fibcBagId + '] WCS 창고 적재 지시가 성공적으로 전송되었습니다.',
       'success',
     )
 
-    // 다음 Bag 입고를 위해 폼 자동 갱신
-    generateNextBagIdentifiers(selectedOrder.value)
+    // 서버 최신 수량 반영 및 다음 스캔 대기를 위해 바코드 필드 초기화
+    await loadInboundOrders()
+    resetScanFields(selectedOrder.value)
+    focusPalletInput()
   } catch (err) {
     console.error('Inbound registration failed:', err)
-    showNotification('입고 등록 중 오류가 발생했습니다.', 'error')
+    const errorMsg =
+      (err.response && err.response.data && err.response.data.message) ||
+      '입고 등록 중 오류가 발생했습니다.'
+    showNotification(errorMsg, 'error')
   }
 }
 
@@ -712,8 +915,16 @@ onMounted(function () {
 
 .panel-scroll-area {
   overflow-y: auto;
-  max-height: calc(100vh - 280px);
+  max-height: calc(100vh - 395px);
   padding-right: 4px;
+}
+
+.pagination-footer {
+  gap: 8px;
+}
+
+.page-size-select {
+  width: 78px;
 }
 
 .inbound-order-card {
